@@ -1,6 +1,6 @@
 ---
 name: playwright-cli
-description: Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with web pages, fill forms, take screenshots, test web applications, or extract information from web pages.
+description: Automates browser interactions for web testing, form filling, screenshots, and data extraction. Use when the user needs to navigate websites, interact with web pages, fill forms, take screenshots, test web applications, extract information from web pages, reuse a named/headed browser session, or inspect DOM/application state after a human has interacted with a visible browser.
 allowed-tools: Bash(playwright-cli:*)
 ---
 
@@ -213,6 +213,40 @@ playwright-cli close-all
 # Forcefully kill all browser processes
 playwright-cli kill-all
 ```
+
+## Human-in-the-loop browser sessions
+
+When the user will click, select, log in, or otherwise operate the page manually, use one named headed session and keep it stable:
+
+```bash
+playwright-cli -s=shared-work open https://example.com --headed
+playwright-cli -s=shared-work tab-list
+```
+
+Before reading state after the user acts, verify that the same session and tab are active:
+
+```bash
+playwright-cli list
+playwright-cli -s=shared-work tab-list
+playwright-cli -s=shared-work eval "() => ({ url: location.href, title: document.title })"
+```
+
+Do not close tabs in a human-operated session unless the user explicitly asks. If multiple tabs make the target ambiguous, use `tab-list` and `tab-select`; avoid `tab-close` as a cleanup shortcut.
+
+If a modal dialog blocks inspection, handle it deliberately and then retry:
+
+```bash
+playwright-cli -s=shared-work dialog-dismiss
+playwright-cli -s=shared-work eval "() => ({ url: location.href, readyState: document.readyState })"
+```
+
+For WebGL, canvas, CAD, map, editor, and other stateful apps, DOM text alone is often incomplete. Combine:
+
+- `snapshot` for accessible DOM structure
+- `eval` for page/app globals, selected IDs, datasets, and custom state stores
+- `screenshot` when visual state is the only visible evidence
+
+Always report which source of truth was used: normal DOM, app-specific state, browser console/network logs, or visual screenshot. Treat an empty DOM selection as inconclusive until app state has also been checked.
 
 ## Local installation
 

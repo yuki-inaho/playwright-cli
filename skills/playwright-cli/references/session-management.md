@@ -134,6 +134,80 @@ playwright-cli open https://example.com --headed
 playwright-cli open https://example.com --persistent
 ```
 
+## Human-operated headed sessions
+
+Use this pattern when a person needs to interact with a visible browser and the agent needs to inspect the result afterward.
+
+### 1. Create or reuse one named session
+
+```bash
+playwright-cli -s=shared-work open https://example.com --headed
+playwright-cli list
+playwright-cli -s=shared-work tab-list
+```
+
+Use a semantic session name. Reuse that name for every command in the workflow. Do not switch to another headless session for state reads; it will have independent tabs, storage, and in-page state.
+
+### 2. Prepare the page, then stop driving
+
+Navigate the shared session to the right URL and let the user act:
+
+```bash
+playwright-cli -s=shared-work goto https://example.com/workspace
+playwright-cli -s=shared-work eval "() => ({ url: location.href, title: document.title })"
+```
+
+Avoid tab cleanup while the user is working. If there are multiple tabs, select the intended tab instead of closing tabs:
+
+```bash
+playwright-cli -s=shared-work tab-list
+playwright-cli -s=shared-work tab-select 0
+```
+
+### 3. Inspect the same tab after user action
+
+Start with a small probe:
+
+```bash
+playwright-cli -s=shared-work eval "() => ({
+  url: location.href,
+  title: document.title,
+  activeElement: document.activeElement?.tagName,
+  readyState: document.readyState
+})"
+```
+
+Then extract the task-specific state. Prefer structured data from DOM datasets, form values, or app globals over screenshots when available:
+
+```bash
+playwright-cli -s=shared-work eval "() => ({
+  rows: [...document.querySelectorAll('[data-id]')].map(el => ({
+    text: el.textContent?.trim(),
+    dataset: { ...el.dataset }
+  }))
+})"
+```
+
+### 4. Handle blockers without losing state
+
+If `eval`, `snapshot`, or `screenshot` reports an open dialog, dismiss or accept according to the task and retry. For navigation prompts, prefer dismiss unless the user explicitly wants to navigate away:
+
+```bash
+playwright-cli -s=shared-work dialog-dismiss
+playwright-cli -s=shared-work eval "() => ({ url: location.href })"
+```
+
+### 5. Report uncertainty explicitly
+
+If state is invisible to the DOM, say so and name the next inspection surface:
+
+- app globals exposed on `window`
+- framework stores or custom selection models
+- canvas/WebGL screenshot plus pixel/visual checks
+- console/network logs
+
+An empty normal DOM selection does not prove that the user selected nothing; many apps keep selections in custom state outside standard DOM focus/selection APIs.
+
 ## Best Practices
 
 ### 1. Name Browser Sessions Semantically

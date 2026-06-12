@@ -191,6 +191,59 @@ playwright-cli run-code "async page => {
 }"
 ```
 
+## Inspecting application state
+
+Use page evaluation to extract structured state after the page has been driven by either the agent or a human. Start with a small probe before serializing larger objects:
+
+```bash
+playwright-cli eval "() => ({
+  url: location.href,
+  title: document.title,
+  readyState: document.readyState,
+  focused: document.activeElement?.tagName
+})"
+```
+
+For DOM-backed state, return compact JSON with text, classes, and datasets:
+
+```bash
+playwright-cli eval "() => JSON.stringify(
+  [...document.querySelectorAll('[data-id], [aria-selected=true], .selected')]
+    .map(el => ({
+      tag: el.tagName,
+      text: el.textContent?.trim().replace(/\\s+/g, ' ').slice(0, 160),
+      className: String(el.className || ''),
+      dataset: { ...el.dataset }
+    })),
+  null,
+  2
+)"
+```
+
+For custom apps, inspect likely globals and keep serialization shallow to avoid circular references:
+
+```bash
+playwright-cli eval "() => {
+  const app = globalThis.app ?? globalThis.App ?? globalThis.__APP__ ?? null;
+  const summarize = value => {
+    if (!value || typeof value !== 'object') return value;
+    return {
+      className: value.constructor?.name,
+      keys: Object.getOwnPropertyNames(value).slice(0, 50),
+      id: value.id,
+      name: value.name,
+      type: value.type
+    };
+  };
+  return JSON.stringify({
+    app: summarize(app),
+    selection: summarize(app?.selection ?? app?.store?.selection)
+  }, null, 2);
+}"
+```
+
+If the app renders into canvas or WebGL, a screenshot may be the only complete visual record. Pair screenshots with DOM/app-state extraction so the final report can distinguish visual evidence from structured metadata.
+
 ## Error Handling
 
 ```bash
